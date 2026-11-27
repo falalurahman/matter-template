@@ -1,0 +1,9 @@
+# ESP32-C6: Matter over WiFi, BLE commissioning
+
+# WiFi station (credentials are provisioned by the controller over BLE)
+CONFIG_ESP_WIFI_ENABLED=y
+CONFIG_ENABLE_WIFI_STATION=y
+# CONFIG_ENABLE_WIFI_AP is not set
+
+# Free BLE memory once commissioning is finished
+CONFIG_USE_BLE_ONLY_FOR_COMMISSIONING=y

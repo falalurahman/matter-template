@@ -1,0 +1,8 @@
+{
+  "name": "MatterLogic",
+  "version": "1.0.0",
+  "description": "Hardware-independent device logic (pure C++17). Compiles on the host so it can be unit-tested with `pio test -e native`.",
+  "keywords": ["matter", "logic", "testable"],
+  "frameworks": "*",
+  "platforms": "*"
+}

@@ -1,0 +1,51 @@
+# Common ESP-IDF settings for every target. ESP-IDF also applies
+# sdkconfig.defaults.<target> (esp32, esp32c6, esp32h2) on top of this file.
+#
+# Put every setting you change here or in the target file. The generated
+# sdkconfig.<env> files are gitignored, so changes made only in menuconfig
+# are lost on a clean build.
+
+# FreeRTOS — Arduino requires a 1000 Hz tick
+CONFIG_FREERTOS_HZ=1000
+CONFIG_AUTOSTART_ARDUINO=y
+CONFIG_FREERTOS_ENABLE_BACKWARD_COMPATIBILITY=y
+
+# Logging
+CONFIG_BOOTLOADER_LOG_LEVEL_ERROR=y
+CONFIG_ARDUHAL_LOG_DEFAULT_LEVEL_INFO=y
+CONFIG_LOG_DEFAULT_LEVEL_ERROR=y
+
+# Flash / monitor (all supported dev kits have at least 4 MB flash)
+CONFIG_ESPTOOLPY_BAUD_921600B=y
+CONFIG_ESPTOOLPY_BAUD=921600
+CONFIG_ESPTOOLPY_COMPRESSED=y
+CONFIG_ESPTOOLPY_MONITOR_BAUD_115200B=y
+CONFIG_ESPTOOLPY_MONITOR_BAUD=115200
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+
+# Custom partition table (3 MB app slot)
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
+
+# BLE commissioning (NimBLE)
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+# CONFIG_BT_NIMBLE_ENABLE_CONN_REATTEMPT is not set
+# CONFIG_BT_NIMBLE_EXT_ADV is not set
+CONFIG_BT_NIMBLE_HCI_EVT_BUF_SIZE=70
+
+# Matter / CHIP
+# CONFIG_ENABLE_CHIP_SHELL is not set
+CONFIG_ESP_MATTER_NVS_USE_COMPACT_ATTR_STORAGE=y
+CONFIG_ENABLE_EXTENDED_DISCOVERY=y
+CONFIG_LWIP_HOOK_IP6_ROUTE_DEFAULT=y
+CONFIG_LWIP_HOOK_ND6_GET_GW_DEFAULT=y
+CONFIG_MBEDTLS_HKDF_C=y
+CONFIG_LIBSODIUM_USE_MBEDTLS_SHA=y
+# CONFIG_ESP_SECURE_CERT_DS_PERIPHERAL is not set
+
+# ESP RainMaker is a dependency of esp_matter but unused: no cloud claiming
+CONFIG_ESP_RMAKER_NO_CLAIM=y
+# CONFIG_ESP_RMAKER_CMD_RESP_ENABLE is not set
+# CONFIG_ESP_RMAKER_OTA_AUTOFETCH is not set
+# CONFIG_ESP_RMAKER_USING_NETWORK_PROV is not set
