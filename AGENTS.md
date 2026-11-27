@@ -312,8 +312,9 @@ after the first build. Working examples of sensor endpoints, a battery
   overwrite each other's lock.
 - **`managed_components/` is shared by all targets.** The component manager
   adds or removes components when you switch chips, and
-  `scripts/ensure_managed_components.py` forces a CMake reconfigure when the
-  current chip's components are missing. Switching targets therefore adds a
+  `scripts/ensure_managed_components.py` forces a CMake reconfigure when one of
+  the current chip's components is missing or at a different version than its
+  lockfile. Switching targets therefore adds a
   reconfigure (well under a minute), not a full rebuild.
 - **MatterDeviceProvider is pinned to a tag** in `lib_deps`
   (`...matter-device-provider.git#v1.0.0`). To upgrade, change the tag and
@@ -337,7 +338,7 @@ after the first build. Working examples of sensor endpoints, a battery
 | `UnknownBoard: Unknown board ID` | Board IDs have dashes: `esp32-c6-devkitc-1`, `esp32-h2-devkitm-1`. |
 | Settings in `sdkconfig.defaults` have no effect | The old generated config wins: delete `sdkconfig.<env>` and `.pio/build/<env>`. |
 | `pio test` runs 0 tests | Run `pio test -e native`. The firmware envs have no tests. |
-| `Source 'managed_components/...' not found` | Building another chip pruned a shared component. `scripts/ensure_managed_components.py` normally restores it; if not, `rm .pio/build/<env>/CMakeCache.txt` and rebuild. |
+| `Source 'managed_components/...' not found` | Building another chip removed a shared component or swapped in a different version of it. `scripts/ensure_managed_components.py` normally detects this (missing folder or `.component_hash` not matching the lockfile) and reconfigures; if not, `rm .pio/build/<env>/CMakeCache.txt` and rebuild. |
 | H2 commissions but never comes online | No Thread Border Router, or it's on a different network from the phone. |
 | `WARNING: the stack is not using the build-flag setup codes` | `CONFIG_CUSTOM_*_PROVIDER` missing from `sdkconfig.defaults` (delete `sdkconfig.<env>` after adding them), or `MatterDeviceProvider::install()` ran after `esp_matter::start()`. |
 | Build fails with `MATTER_DEVICE_SETUP_PASSCODE must be ...` | The passcode or discriminator flag is out of range or a trivial value. |
