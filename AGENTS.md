@@ -56,8 +56,13 @@ build, test, flash and commission the firmware.
    components run `git describe` during the build, and it fails in a
    repository with no commits.
 
-2. **Rename the project.**
+2. **Rename the project and give it its own identity.**
    - `firmware/CMakeLists.txt`: `project(matter-template)` → `project(my-device)`.
+   - `firmware/platformio.ini`: set the `MATTER_DEVICE_*` flags in
+     `[esp32_common]`: product name and label, serial number, and a new
+     **setup passcode** and **discriminator** (see
+     [Commission](#commission-pair-the-device)). Every device on your network
+     needs a different discriminator.
    - `README.md`: title and description.
 
 3. **Pick your targets.** Delete the `[env:...]` sections in
@@ -112,7 +117,11 @@ pio run -e esp32h2 -t clean
 | `esp32h2` | `esp32-h2-devkitm-1` | Thread  | BLE           |
 
 The first build of each target takes several minutes, because it compiles the
-whole ESP-IDF and Matter SDK. Later builds are incremental.
+whole ESP-IDF and Matter SDK. Later builds are incremental. A build uses most of
+the machine's CPU and RAM: `pio run` builds the targets one after another, so
+don't start other builds in parallel. Prefix with `nice -n 15` to keep the
+machine responsive. The first build also needs network access, to download the
+toolchains, the esp_matter component and the MatterDeviceProvider library.
 
 If a build fails after you change `sdkconfig.defaults*`, `CMakeLists.txt` or the
 platform version, delete that target's generated config and build cache and try
@@ -179,10 +188,19 @@ pairing codes if the device isn't paired yet.
 
    ```
    ──────── Matter pairing ────────
-   Manual pairing code : 34970112332
-   QR code payload     : MT:Y.K9042C00KA0648G00
-   QR code (open URL)  : https://project-chip.github.io/connectedhomeip/qrcode.html?data=MT%3AY.K9042C00KA0648G00
+   Vendor              : DIY Matter (0xFFF1)
+   Product             : Matter Template Light (0x8000)
+   Serial number       : MT-0000-001
+   Setup passcode      : 24681357
+   Discriminator       : 2468
+   Manual pairing code : 22343715062
+   QR code payload     : MT:...
+   QR code (open URL)  : https://project-chip.github.io/connectedhomeip/qrcode.html?data=MT%3A...
    ```
+
+   If a `WARNING: the stack is not using the build-flag setup codes` line
+   follows, the providers aren't in effect (see
+   [Troubleshooting](#troubleshooting)).
 
 2. In your Matter app (Apple Home, Google Home, Home Assistant...), add a
    Matter accessory and scan the QR code (open the URL on another screen) or
@@ -195,22 +213,42 @@ pairing codes if the device isn't paired yet.
 4. To reset: hold **BOOT** for 5 seconds, which erases all Matter fabrics and
    reboots into pairing mode. Or run `pio run -e <env> -t erase`.
 
-**Test credentials.** Until you provision factory data, every device uses the
-Matter SDK's test credentials: passcode `20202021`, discriminator `3840`, and a
-test Device Attestation Certificate. Controllers warn about an "uncertified
-accessory", which is expected during development. Don't ship this way: for
-products, generate unique per-device credentials with
-[esp-matter-mfg-tool](https://github.com/espressif/esp-matter-tools) and enable
-the factory data providers in `sdkconfig.defaults`. Always print codes through
-`MatterInit::printOnboardingCodes()`, which reads what the stack really uses,
-instead of printing values from build flags.
+**Where the setup codes come from.** The
+[MatterDeviceProvider](https://github.com/falalurahman/matter-device-provider)
+library (in `lib_deps`, pinned to a tag) replaces the SDK's example providers
+with ones built from the `MATTER_DEVICE_*` flags in `platformio.ini`. Its own
+[AGENTS.md](https://github.com/falalurahman/matter-device-provider/blob/main/AGENTS.md)
+documents every flag, the API and how to upgrade.
+
+| Flag | Used for |
+|---|---|
+| `MATTER_DEVICE_SETUP_PASSCODE` | 8-digit setup code (1..99999998, not trivial values like `12345678`) |
+| `MATTER_DEVICE_SETUP_DISCRIMINATOR` | 12-bit ID (0..4095) the phone uses to find this device; unique per device on your network |
+| `MATTER_DEVICE_SERIAL_NUMBER` | Basic Information serial number; also seeds the SPAKE2+ salt and rotating device ID |
+| `MATTER_DEVICE_VENDOR_NAME`, `MATTER_DEVICE_PRODUCT_NAME`, `MATTER_DEVICE_PRODUCT_LABEL` | Names shown in controller apps |
+| `MATTER_DEVICE_VENDOR_ID`, `MATTER_DEVICE_PRODUCT_ID` | Keep `0xFFF1` / `0x8000` while using the test attestation certificate |
+
+Invalid passcodes or discriminators fail the build with a `static_assert`.
+The providers are registered through esp_matter's custom-provider hooks
+(`CONFIG_CUSTOM_COMMISSIONABLE_DATA_PROVIDER`,
+`CONFIG_CUSTOM_DEVICE_INSTANCE_INFO_PROVIDER`) by `MatterInit::start()`
+**before** `esp_matter::start()`. Installing them after the stack has started
+is too late, because the commissioning window is already open with the SDK's
+test codes.
+
+**Attestation is still a test certificate.** Controllers warn about an
+"uncertified accessory", which is expected for DIY devices. For a product,
+generate per-device credentials and certificates with
+[esp-matter-mfg-tool](https://github.com/espressif/esp-matter-tools) and switch
+to the factory data providers.
 
 ---
 
 ## Firmware architecture
 
 ```
-main.cpp ──► MatterInit  (node lifecycle: init → endpoints → start, pairing codes, events)
+main.cpp ──► MatterInit  (node lifecycle: init → endpoints → start, events)
+         │      └─► MatterDeviceProvider  (library via lib_deps: identity + setup codes, pairing codes)
          └─► MatterLight (On/Off Light endpoint, device type 0x0100)
                 └─► matter_logic::OnOffState  (pure C++, unit-tested)
 ```
@@ -277,6 +315,10 @@ after the first build. Working examples of sensor endpoints, a battery
   `scripts/ensure_managed_components.py` forces a CMake reconfigure when the
   current chip's components are missing. Switching targets therefore adds a
   reconfigure (well under a minute), not a full rebuild.
+- **MatterDeviceProvider is pinned to a tag** in `lib_deps`
+  (`...matter-device-provider.git#v1.0.0`). To upgrade, change the tag and
+  rebuild every target. To develop the library alongside this project, use
+  `symlink://../../matter-device-provider` temporarily, and never commit it.
 - **The platform version is pinned** in `[esp32_common]` in `platformio.ini`.
   To upgrade, change the version in the URL, delete `.pio/build` and the
   `sdkconfig.*` files, then rebuild and retest every target.
@@ -297,6 +339,8 @@ after the first build. Working examples of sensor endpoints, a battery
 | `pio test` runs 0 tests | Run `pio test -e native`. The firmware envs have no tests. |
 | `Source 'managed_components/...' not found` | Building another chip pruned a shared component. `scripts/ensure_managed_components.py` normally restores it; if not, `rm .pio/build/<env>/CMakeCache.txt` and rebuild. |
 | H2 commissions but never comes online | No Thread Border Router, or it's on a different network from the phone. |
+| `WARNING: the stack is not using the build-flag setup codes` | `CONFIG_CUSTOM_*_PROVIDER` missing from `sdkconfig.defaults` (delete `sdkconfig.<env>` after adding them), or `MatterDeviceProvider::install()` ran after `esp_matter::start()`. |
+| Build fails with `MATTER_DEVICE_SETUP_PASSCODE must be ...` | The passcode or discriminator flag is out of range or a trivial value. |
 | Controller can't find the device | The commissioning window closes after a while: reboot, or hold BOOT 5 s to reset. |
 
 ---
@@ -311,7 +355,10 @@ after the first build. Working examples of sensor endpoints, a battery
 - Keep SDK-independent logic in `lib/MatterLogic` with tests, and the SDK glue
   in `lib/MatterEndpoints`.
 - Change ESP-IDF configuration only through `sdkconfig.defaults*`.
-- Don't change the pinned platform version, the esp_matter version or the
-  partition table unless asked to. Each affects every target.
+- Don't change the pinned platform version, the esp_matter version, the
+  MatterDeviceProvider tag or the partition table unless asked to. Each affects
+  every target.
+- Run firmware builds one at a time. A Matter build uses most of the machine's
+  CPU and RAM, so never start several in parallel.
 - First builds are slow (several minutes per target), so run them in the
   background.

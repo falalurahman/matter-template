@@ -4,8 +4,8 @@
 #ifdef CONFIG_ESP_MATTER_ENABLE_DATA_MODEL
 
 #include "MatterInit.h"
+#include "MatterDeviceProvider.h"
 #include <app/server/Server.h>
-#include <app/server/OnboardingCodesUtil.h>
 #include <platform/CHIPDeviceLayer.h>
 #include <platform/ConnectivityManager.h>
 
@@ -15,12 +15,6 @@ bool MatterInit::_initialized = false;
 bool MatterInit::_started     = false;
 esp_matter::node_t *MatterInit::_node = nullptr;
 std::atomic<bool> MatterInit::_justCommissioned{false};
-
-// Matter advertises BLE + on-network discovery during the commissioning window.
-static chip::RendezvousInformationFlags rendezvousFlags() {
-    return chip::RendezvousInformationFlags(chip::RendezvousInformationFlag::kBLE,
-                                            chip::RendezvousInformationFlag::kOnNetwork);
-}
 
 // ── Device events (run on the CHIP task) ────────────────────────────────────
 void MatterInit::eventCB(const ChipDeviceEvent *event, intptr_t /*arg*/) {
@@ -109,6 +103,10 @@ bool MatterInit::start() {
     }
     if (_started) return true;
 
+    // Device identity and setup codes from the MATTER_DEVICE_* build flags.
+    // Must happen before esp_matter::start(), which opens the commissioning window.
+    MatterDeviceProvider::install();
+
 #if CONFIG_ENABLE_MATTER_OVER_THREAD
     // Native 802.15.4 radio, Thread credentials stored in the "nvs" partition.
     esp_openthread_platform_config_t ot_config;
@@ -161,39 +159,10 @@ void MatterInit::decommission() {
     esp_matter::factory_reset();   // erases Matter NVS and reboots
 }
 
-// ── Onboarding codes ────────────────────────────────────────────────────────
-// Large enough for the 11/21-digit manual code and the "MT:..." QR payload.
-static constexpr size_t kCodeBufLen = 128;
-
-String MatterInit::getManualPairingCode() {
-    char buf[kCodeBufLen] = {};
-    chip::MutableCharSpan span(buf);
-    if (GetManualPairingCode(span, rendezvousFlags()) != CHIP_NO_ERROR) return String();
-    return String(span.data(), span.size());
-}
-
-String MatterInit::getQRCodePayload() {
-    char buf[kCodeBufLen] = {};
-    chip::MutableCharSpan span(buf);
-    if (GetQRCode(span, rendezvousFlags()) != CHIP_NO_ERROR) return String();
-    return String(span.data(), span.size());
-}
-
-String MatterInit::getQRCodeUrl() {
-    String payload = getQRCodePayload();
-    if (payload.isEmpty()) return String();
-    char url[256] = {};
-    chip::CharSpan span(payload.c_str(), payload.length());
-    if (GetQRCodeUrl(url, sizeof(url), span) != CHIP_NO_ERROR) return String();
-    return String(url);
-}
-
-void MatterInit::printOnboardingCodes() {
-    Serial.println("──────── Matter pairing ────────");
-    Serial.printf("Manual pairing code : %s\n", getManualPairingCode().c_str());
-    Serial.printf("QR code payload     : %s\n", getQRCodePayload().c_str());
-    Serial.printf("QR code (open URL)  : %s\n", getQRCodeUrl().c_str());
-    Serial.println("────────────────────────────────");
-}
+// ── Onboarding codes (implemented by MatterDeviceProvider) ──────────────────
+String MatterInit::getManualPairingCode() { return MatterDeviceProvider::getManualPairingCode(); }
+String MatterInit::getQRCodePayload()     { return MatterDeviceProvider::getQRCodePayload(); }
+String MatterInit::getQRCodeUrl()         { return MatterDeviceProvider::getQRCodeUrl(); }
+void   MatterInit::printOnboardingCodes() { MatterDeviceProvider::printPairingInfo(); }
 
 #endif // CONFIG_ESP_MATTER_ENABLE_DATA_MODEL

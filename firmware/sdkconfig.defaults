@@ -49,3 +49,8 @@ CONFIG_ESP_RMAKER_NO_CLAIM=y
 # CONFIG_ESP_RMAKER_CMD_RESP_ENABLE is not set
 # CONFIG_ESP_RMAKER_OTA_AUTOFETCH is not set
 # CONFIG_ESP_RMAKER_USING_NETWORK_PROV is not set
+
+# Device identity and setup codes come from lib/MatterEndpoints/MatterDeviceProvider
+# (MATTER_DEVICE_* build flags in platformio.ini) instead of the SDK test values.
+CONFIG_CUSTOM_COMMISSIONABLE_DATA_PROVIDER=y
+CONFIG_CUSTOM_DEVICE_INSTANCE_INFO_PROVIDER=y
